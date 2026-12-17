@@ -1,5 +1,7 @@
 import { AUDIO_SETTINGS_STORAGE_KEY } from "./storage-keys";
 
+declare const __GAME_PLATFORM__: string;
+
 type AudioContextConstructor = new () => AudioContext;
 type AudioCue = "queue" | "move" | "pickupSmall" | "pickupBig" | "collision";
 
@@ -61,12 +63,26 @@ export class AudioManager {
   private musicDuckRestoreTimer?: number;
   private readonly lastCueTime: Partial<Record<AudioCue, number>> = {};
   private settings: AudioSettings = this.loadSettings();
+  private platformMuted = false;
+  private adMuted = false;
 
   /** Called after the player changes a setting (not when settings are applied from a save). */
   onSettingsChanged?: (settings: AudioSettings) => void;
 
   getSettings(): AudioSettings {
     return { ...this.settings };
+  }
+
+  setPlatformMuted(muted: boolean): void {
+    this.platformMuted = muted;
+    this.applyMusicVolume(0);
+    this.applySfxVolume();
+  }
+
+  setAdMuted(muted: boolean): void {
+    this.adMuted = muted;
+    this.applyMusicVolume(0);
+    this.applySfxVolume();
   }
 
   /** Adopts settings from a synced save: updates playback and local storage without echoing back. */
@@ -399,6 +415,7 @@ export class AudioManager {
   }
 
   private getMusic(): HTMLAudioElement | undefined {
+    if (__GAME_PLATFORM__ === "crazygames") return undefined;
     if (typeof window === "undefined") {
       return undefined;
     }
@@ -434,7 +451,7 @@ export class AudioManager {
   }
 
   private effectiveMusicVolume(): number {
-    if (this.settings.muted) {
+    if (this.settings.muted || this.platformMuted || this.adMuted) {
       return 0;
     }
 
@@ -446,7 +463,7 @@ export class AudioManager {
   }
 
   private effectiveSfxMasterGain(): number {
-    return this.settings.muted ? 0 : MASTER_GAIN * this.settings.sfxVolume;
+    return this.settings.muted || this.platformMuted || this.adMuted ? 0 : MASTER_GAIN * this.settings.sfxVolume;
   }
 
   private loadSettings(): AudioSettings {

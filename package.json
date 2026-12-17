@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:all": "tsc && GAME_PLATFORM=standalone vite build && GAME_PLATFORM=wavedash vite build && GAME_PLATFORM=itch vite build && GAME_PLATFORM=crazygames vite build",
+    "build:crazygames:full": "tsc && GAME_PLATFORM=crazygames VITE_CRAZYGAMES_LAUNCH=full vite build",
+    "validate:platforms": "node scripts/validate-platform-builds.mjs",
     "preview": "vite preview",
     "test": "vitest run"
   },

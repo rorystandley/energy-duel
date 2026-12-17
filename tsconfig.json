@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "paths": { "@platform": ["./src/platform/host.ts"] },
     "target": "ES2022",
     "useDefineForClassFields": true,
     "module": "ESNext",
