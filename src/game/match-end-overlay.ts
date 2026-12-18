@@ -46,6 +46,8 @@ export interface MatchCompleteOverlayModel {
 }
 
 export interface MatchCompleteOverlayOptions {
+  /** Only Wavedash shows host leaderboards and host achievement sync status. */
+  isWavedash?: boolean;
   /** Record of the finished match; enables the best-round line and replay action. */
   replay?: ReplayRecord;
   /** Day shown on the shared result, as YYYY-MM-DD. */
@@ -69,6 +71,7 @@ const SYNC_LABELS: Record<MasterySyncState, string> = {
 
 function describeMasteryRows(
   mastery: MatchCompleteOverlayOptions["mastery"],
+  isWavedash: boolean,
 ): MatchCompleteScoreRow[] {
   if (!mastery || mastery.unlocked.length === 0) {
     return [];
@@ -80,7 +83,7 @@ function describeMasteryRows(
       value: ACHIEVEMENT_TITLES[id],
       tone: "player" as const,
     })),
-    { label: "ACHIEVEMENT SAVE", value: SYNC_LABELS[mastery.sync], tone: "neutral" as const },
+    { label: "ACHIEVEMENT SAVE", value: isWavedash ? SYNC_LABELS[mastery.sync] : "SAVED", tone: "neutral" as const },
   ];
 }
 
@@ -157,7 +160,7 @@ export function createMatchCompleteOverlayModel(
           : "n/a",
         tone: "neutral",
       },
-      ...describeMasteryRows(options.mastery),
+      ...describeMasteryRows(options.mastery, options.isWavedash !== false),
     ],
     nextTarget: describeNextTarget(match, options),
     actions,

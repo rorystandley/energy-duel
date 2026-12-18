@@ -1,7 +1,7 @@
 import * as Phaser from "phaser";
 
 import { GameScene } from "./GameScene";
-import { wavedash } from "./platform/wavedash";
+import { platform } from "@platform";
 import "./style.css";
 
 const config: Phaser.Types.Core.GameConfig = {
@@ -18,14 +18,11 @@ const config: Phaser.Types.Core.GameConfig = {
   },
 };
 
-const game = new Phaser.Game(config);
-
-// Dismisses the Wavedash loading screen once Phaser is up; a no-op for guests.
-game.events.once(Phaser.Core.Events.READY, () => {
-  void wavedash.initialize();
+// CrazyGames preloads account data during init. Create the scene only after that
+// finishes so its first save read uses the platform Data module.
+void platform.initialize().then(() => {
+  const game = new Phaser.Game(config);
+  if (import.meta.env.DEV) {
+    (window as unknown as { __energyDuel?: Phaser.Game }).__energyDuel = game;
+  }
 });
-
-if (import.meta.env.DEV) {
-  // Lets scripted browsers find on-screen controls to tap during layout checks.
-  (window as unknown as { __energyDuel?: Phaser.Game }).__energyDuel = game;
-}

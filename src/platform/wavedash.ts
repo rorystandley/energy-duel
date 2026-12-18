@@ -6,7 +6,7 @@
  * when the host has injected the global. Guest play never depends on it.
  */
 
-export type PlatformStatus = "pending" | "wavedash" | "guest" | "error";
+export type PlatformStatus = "pending" | "wavedash" | "crazygames" | "guest" | "error";
 
 export interface PlatformIdentity {
   signedIn: boolean;

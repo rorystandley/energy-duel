@@ -1,5 +1,7 @@
 import * as Phaser from "phaser";
 
+declare const __GAME_PLATFORM__: string;
+
 import {
   BOARD_ORIGIN,
   BOARD_SIZE,
@@ -43,7 +45,7 @@ import { DailyLeaderboardSubmitter } from "./game/daily-leaderboard";
 import { MasteryTracker } from "./game/mastery";
 import type { AchievementId } from "./game/mastery";
 import { createFullscreenController } from "./platform/fullscreen";
-import { wavedash } from "./platform/wavedash";
+import { platform } from "@platform";
 import { findDebugReplay } from "./game/debug-match";
 import { deriveMatchStats, getPickupCollector } from "./game/match-story";
 import {
@@ -170,7 +172,9 @@ export class GameScene extends Phaser.Scene {
   private firstRevealLogged = false;
   private lastCollisionWinner: RobotId | null = null;
   private layout: GameLayout = computeLayout(GAME_WIDTH, GAME_HEIGHT);
-  private readonly fullscreen = createFullscreenController(wavedash);
+  private readonly fullscreen = createFullscreenController(platform);
+  private gameplayReported = false;
+  private adPending = false;
   /** Briefly shown on the fullscreen button after the browser or host refused a request. */
   private fullscreenRefused = false;
   private fullscreenRefusedTimer: Phaser.Time.TimerEvent | null = null;
@@ -214,7 +218,7 @@ export class GameScene extends Phaser.Scene {
     this.sceneStartedAt = performance.now();
     this.createSaves();
     this.mastery = new MasteryTracker({
-      sink: wavedash,
+      sink: platform,
       storage: this.safeStorage(),
       onSyncState: () => {
         if (this.match.status === "match-complete" && !this.replayView) {
@@ -223,7 +227,7 @@ export class GameScene extends Phaser.Scene {
       },
     });
     this.dailyBoard = new DailyLeaderboardSubmitter({
-      sink: wavedash,
+      sink: platform,
       onChange: () => {
         if (this.match.status === "match-complete" && !this.replayView) {
           this.render();
@@ -231,7 +235,7 @@ export class GameScene extends Phaser.Scene {
       },
     });
     // Re-send unlocks that an earlier session could not store; a no-op for guests.
-    void wavedash.initialize().then(() => this.mastery.sync());
+    void platform.initialize().then(() => this.mastery.sync());
     this.match = createInitialMatch();
     this.round = createRoundState(this.match.currentRound, {
       seed: this.match.seed,
@@ -265,12 +269,15 @@ export class GameScene extends Phaser.Scene {
     // Subscribed once the host SDK is loaded, so the platform's own page control is mirrored too.
     let unsubscribeFullscreen: (() => void) | null = null;
     let shutDown = false;
-    void wavedash.initialize().then(() => {
+    void platform.initialize().then(() => {
       if (!shutDown) {
         unsubscribeFullscreen = this.fullscreen.subscribe(() => this.handleFullscreenChanged());
       }
     });
+    const unsubscribeMute = platform.onMuteAudioChanged((muted) => this.audio.setPlatformMuted(muted));
     this.events.once("shutdown", () => {
+      unsubscribeMute();
+      if (this.gameplayReported) platform.gameplayStop();
       shutDown = true;
       unsubscribeFullscreen?.();
       document.removeEventListener("visibilitychange", flushOnHide);
@@ -652,15 +659,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   private dailyOverlayOptions(): {
+    isWavedash: boolean;
     dailyRank: DailyRankSummary | null;
     dailyStatus: ReturnType<typeof dailyBoardStatus>;
     dailyOnline: DailySubmission | null;
     mastery: { unlocked: AchievementId[]; sync: MasteryTracker["syncState"] };
   } {
     return {
+      isWavedash: __GAME_PLATFORM__ === "wavedash",
       dailyRank: this.dailyRank,
       dailyStatus: dailyBoardStatus(this.match),
-      dailyOnline: this.dailyBoard.get(this.matchSerial),
+      dailyOnline: __GAME_PLATFORM__ === "wavedash" ? this.dailyBoard.get(this.matchSerial) : null,
       mastery: { unlocked: this.matchUnlocks, sync: this.mastery.syncState },
     };
   }
@@ -680,7 +689,7 @@ export class GameScene extends Phaser.Scene {
 
   private safeStorage(): Storage | undefined {
     try {
-      return window.localStorage;
+      return platform.storage ?? window.localStorage;
     } catch {
       return undefined;
     }
@@ -690,10 +699,10 @@ export class GameScene extends Phaser.Scene {
     this.saves = new SaveManager({
       storage: this.safeStorage(),
       cloud: {
-        readFile: (path) => wavedash.readCloudFile(path),
-        writeFile: (path, text) => wavedash.writeCloudFile(path, text),
+        readFile: (path) => platform.readCloudFile(path),
+        writeFile: (path, text) => platform.writeCloudFile(path, text),
       },
-      ready: () => wavedash.initialize(),
+      ready: () => platform.initialize(),
       onRemoteChange: (save, change) => this.handleRemoteSave(save, change),
     });
     this.saves.load();
@@ -1191,12 +1200,18 @@ export class GameScene extends Phaser.Scene {
     if (
       this.rulesOverlayVisible ||
       this.replayView ||
-      this.match.status !== "round-complete"
+      this.match.status !== "round-complete" ||
+      this.adPending
     ) {
       return;
     }
 
-    this.beginNextRound();
+    this.adPending = true;
+    void platform.requestMidgameAd((playing) => this.audio.setAdMuted(playing))
+      .finally(() => {
+        this.adPending = false;
+        this.beginNextRound();
+      });
   }
 
   private logStepResult(step: StepResult): void {
@@ -1617,6 +1632,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   private render(): void {
+    const active = !this.rulesOverlayVisible && !this.replayView &&
+      (this.match.status === "queuing" || this.match.status === "executing");
+    if (active !== this.gameplayReported) {
+      this.gameplayReported = active;
+      if (active) platform.gameplayStart(); else platform.gameplayStop();
+    }
     this.syncLayout();
     this.clearRenderObjects();
 
