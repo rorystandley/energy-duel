@@ -4219,11 +4219,7 @@ export class GameScene extends Phaser.Scene {
       () => this.toggleMute(),
       depth + 0.1,
     );
-    if (__GAME_PLATFORM__ === "crazygames") {
-      this.drawDepthText(x + 2, y + 48, "MUSIC OFF", {
-        color: TRON_THEME.textMuted, fontSize: "11px", fontStyle: "800", depth: depth + 0.1,
-      });
-    } else this.drawVolumeSlider(
+    this.drawVolumeSlider(
       x + 2,
       y + 42,
       width - 4,
@@ -4996,9 +4992,7 @@ export class GameScene extends Phaser.Scene {
       depth + 0.2,
       "13px",
     );
-    if (__GAME_PLATFORM__ === "crazygames") {
-      this.compactText(x + 16, y + 76, "MUSIC OFF", TRON_THEME.textMuted, 13);
-    } else this.drawVolumeSlider(
+    this.drawVolumeSlider(
       x + 16,
       y + 62,
       inner,

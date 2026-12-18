@@ -17,7 +17,6 @@ for (const target of targets) {
   if (!output.includes(join(root, "index.html"))) throw new Error(`${target}: index.html missing`);
   if (target === "crazygames") {
     if (output.length > 1500 || bytes > 50_000_000) throw new Error("CrazyGames size/count limit exceeded");
-    if (output.some((path) => path.endsWith("background.mp3"))) throw new Error("Unverified music in CrazyGames build");
     const code = output.filter((path) => path.endsWith(".js"))
       .map((path) => readFileSync(path, "utf8")).join("\n");
     if (!code.includes("crazygames-sdk-v3.js")) throw new Error("CrazyGames SDK missing");

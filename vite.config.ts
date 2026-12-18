@@ -1,5 +1,4 @@
 import { defineConfig } from "vite";
-import { rmSync } from "node:fs";
 
 const target = process.env.GAME_PLATFORM || "standalone";
 const adapter = target === "wavedash" ? "wavedash-host" : target;
@@ -16,8 +15,4 @@ export default defineConfig({
     },
   },
   build: { outDir: `dist/${target}`, emptyOutDir: true },
-  plugins: target === "crazygames" ? [{
-    name: "exclude-unverified-music",
-    writeBundle() { rmSync("dist/crazygames/audio/background.mp3", { force: true }); },
-  }] : [],
 });

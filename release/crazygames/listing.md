@@ -20,7 +20,7 @@
 
 **Privacy:** The game stores preferences, match progress, daily results and local achievement state. It does not request contact details or run third-party analytics or ad SDKs. CrazyGames receives SDK lifecycle and save events. The game does not provide a social account login, chat, or user-generated content.
 
-**Music:** The CrazyGames build excludes the existing Suno background track pending proof of commercial rights. Procedural in-game sound effects remain.
+**Music:** Background track generated with Suno Pro, with commercial rights confirmed by the creator. Sound effects are generated procedurally in-game.
 
 **Assets:** `cover-landscape.png` (1920×1080), `cover-portrait.png` (800×1200), `cover-square.png` (800×800), `preview-landscape.mp4` (1920×1080, 20 s, silent), and `preview-portrait.mp4` (1080×1620, 20 s, silent).
 

@@ -1,6 +1,5 @@
 import { AUDIO_SETTINGS_STORAGE_KEY } from "./storage-keys";
 
-declare const __GAME_PLATFORM__: string;
 
 type AudioContextConstructor = new () => AudioContext;
 type AudioCue = "queue" | "move" | "pickupSmall" | "pickupBig" | "collision";
@@ -415,7 +414,6 @@ export class AudioManager {
   }
 
   private getMusic(): HTMLAudioElement | undefined {
-    if (__GAME_PLATFORM__ === "crazygames") return undefined;
     if (typeof window === "undefined") {
       return undefined;
     }

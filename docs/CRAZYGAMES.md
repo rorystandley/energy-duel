@@ -11,12 +11,12 @@ The adapter selection is a Vite alias from `@platform` to one of `src/platform/{
 ## Requirements checked on 17 December 2026
 
 - CrazyGames permits already published games if the developer owns distribution rights. Basic Launch lasts 7–21 days with ads disabled; Full Launch follows CrazyGames selection and requires SDK integration and QA. [FAQ](https://docs.crazygames.com/faq/), [launch guide](https://docs.crazygames.com/)
-- Basic size limit: 250 MB total, 1,500 files, 50 MB initial load (20 MB for mobile homepage). The submitted package uses relative paths and is about 1.8 MB across 5 files. [Technical requirements](https://docs.crazygames.com/requirements/technical/)
+- Basic size limit: 250 MB total, 1,500 files, 50 MB initial load (20 MB for mobile homepage). The submitted package uses relative paths and is about 6.1 MB across 6 files. [Technical requirements](https://docs.crazygames.com/requirements/technical/)
 - Covers must be 1920×1080, 800×1200 and 800×800. Two silent preview videos are required in landscape and portrait, at most 20 seconds and 50 MB. [Cover requirements](https://docs.crazygames.com/requirements/game-covers/)
 - No external ads in Basic Launch; Full Launch ads may only use the CrazyGames SDK. Video ads must not interrupt play, and audio must mute only when an ad starts. The game continues on `adError`. [Ad requirements](https://docs.crazygames.com/requirements/ads/)
 - The Wavedash developer agreement is nonexclusive but bars distributing a build containing Wavedash SDK components through other channels. The CrazyGames bundle validator checks for those components. [Wavedash agreement](https://wavedash.com/developer-agreement/)
 - CrazyGames' standard licence is nonexclusive; an optional exclusivity arrangement would conflict with the current Wavedash/itch distribution. Do not opt in without a separate decision. [Developer terms](https://files.crazygames.com/documents/developer_terms_20250818.pdf)
-- The existing background track is credited to Suno. Commercial rights depend on the plan at creation time; no evidence of that plan is in this repository. The CrazyGames build omits it. [Suno commercial-use guidance](https://help.suno.com/en/articles/2410177)
+- The existing background track is credited to Suno. The creator confirmed it was generated under a Pro plan with commercial rights, so the CrazyGames build includes it. [Suno commercial-use guidance](https://help.suno.com/en/articles/2410177)
 
 ## Local validation
 
