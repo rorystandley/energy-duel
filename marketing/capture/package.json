@@ -1,0 +1,8 @@
+{
+  "name": "energy-duel-film",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
