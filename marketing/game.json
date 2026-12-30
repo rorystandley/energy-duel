@@ -1,0 +1,35 @@
+{
+  "name": "Energy Duel",
+  "accent": "#00EAFF",
+  "hashtags": ["energyduel", "indiegame", "browsergame", "strategygame", "gamedev"],
+  "release_ref": "origin/main",
+  "watch": ["src", "public", "index.html", "vite.config.ts", "package-lock.json", "marketing/film", "marketing/capture"],
+  "facts": [
+    "Energy Duel is a single-player, turn-based strategy game that runs in the browser.",
+    "You duel an AI rival robot on an 8 by 8 neon grid.",
+    "You and the rival each plan your moves in secret, then both robots carry them out at the same time.",
+    "A standard match is five rounds of eight moves, and the highest score wins.",
+    "Energy nodes are worth 1 or 3 points.",
+    "When the robots clash, one has priority and the other is stunned for its next move. Priority swaps every round.",
+    "New blockers appear each round.",
+    "The Daily Duel gives everyone the same starting board for that date.",
+    "It can be played with a keyboard or with on-screen buttons on a phone."
+  ],
+  "shots": [
+    {
+      "id": "clean-sweep",
+      "type": "skill",
+      "description": "You plan a route that takes every energy node on the board, then take the lead further in round two."
+    },
+    {
+      "id": "head-on",
+      "type": "contest",
+      "description": "You grab the big energy nodes first, then clash with the enemy, leaving it stunned while you take one more."
+    },
+    {
+      "id": "walked-into-it",
+      "type": "fail",
+      "description": "You drive into the enemy while it has priority, get stunned again and again, and lose the lead."
+    }
+  ]
+}

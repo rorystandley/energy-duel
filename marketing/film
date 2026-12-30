@@ -1,0 +1,220 @@
+#!/usr/bin/env node
+// Films one marketing shot of Energy Duel: marketing/film --shot ID --seed N --out DIR
+// Writes DIR/ID.mp4 (1080x1920, 30 fps, the game's own sound effects and music) and DIR/ID.json.
+// The game is the real one in its phone portrait layout. A scripted player presses its keys; the moves are
+// picked by marketing/capture/plan.ts from the game's own rules. The rival is the game's own AI.
+// Shared filming code comes from the buzz-marketing repo through $BUZZ_MARKETING.
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { execFileSync, spawnSync } from 'node:child_process'
+
+const GAME = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const CAPTURE = join(GAME, 'marketing/capture')
+if (!process.env.BUZZ_MARKETING) {
+  console.error('film failed: set BUZZ_MARKETING to the buzz-marketing folder')
+  process.exit(1)
+}
+const web = await import(join(process.env.BUZZ_MARKETING, 'adapters/web/film.mjs'))
+
+// Matches found by searching the game's rules. `before` rounds are played off camera, the `filmed` ones on it.
+// The match seed picks the board and the rival, so the pipeline's --seed is not used.
+const SHOTS = {
+  'clean-sweep': { seed: 164, before: [], filmed: ['sweep', 'sweep'] },
+  'head-on': { seed: 63, before: [], filmed: ['clash', 'sweep'] },
+  'walked-into-it': { seed: 97, before: ['sweep'], filmed: ['stunned', 'sweep'] },
+}
+const KEYS = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', wait: 'Space' }
+
+const opts = web.args()
+const shot = SHOTS[opts.shot]
+if (!shot) web.fail(`unknown shot ${opts.shot}; known: ${Object.keys(SHOTS).join(', ')}`)
+
+/** npm ci, only when the lock file changed. */
+function install(dir) {
+  const hash = createHash('sha256').update(readFileSync(join(dir, 'package-lock.json'))).digest('hex')
+  const stamp = join(dir, 'node_modules/.film-stamp')
+  if (existsSync(stamp) && readFileSync(stamp, 'utf8') === hash) return
+  execFileSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'] })
+  writeFileSync(stamp, hash)
+}
+try {
+  install(GAME)
+  install(CAPTURE)
+  execFileSync('npx', ['playwright', 'install', 'chromium'], { cwd: CAPTURE, stdio: ['ignore', 'ignore', 'inherit'] })
+} catch (e) {
+  web.fail(`could not install the game: ${e.message.split('\n')[0]}`)
+}
+
+const { createServer } = await import(join(GAME, 'node_modules/vite/dist/node/index.js'))
+const port = await web.freePort()
+const server = await createServer({
+  root: GAME,
+  logLevel: 'error',
+  server: { host: '127.0.0.1', port, strictPort: true, hmr: false },
+})
+let browser
+try {
+  await server.listen()
+  browser = await web.launch(CAPTURE)
+  const page = await browser.newPage({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 3 })
+  page.setDefaultTimeout(120000)
+  page.on('pageerror', e => console.error(`page error: ${e.message}`))
+  await web.prepare(page, { seed: shot.seed, seconds: 120 })
+  // A returning player: no welcome overlay.
+  await page.addInitScript(() => localStorage.setItem('energy-duel:onboarding-seen', 'true'))
+  await page.clock.install()
+  await page.goto(`http://127.0.0.1:${port}/`)
+  await page.clock.pauseAt(Date.now() + 60000)
+  const advance = web.stepper(page)
+  for (let i = 0; i < 300; i++) {
+    await advance(33)
+    if (await page.evaluate(() => window.__energyDuel?.scene.getScene('GameScene')?.match)) break
+  }
+  await page.evaluate(async () => {
+    await document.fonts.load('900 16px Orbitron')
+    await document.fonts.load('600 16px Orbitron')
+    new AudioContext() // made now, so the film's sound clock runs from the first frame
+  })
+  // Start the chosen match the way the game starts any new one.
+  await page.evaluate(async seed => {
+    const flow = await import('/src/game/match-flow.ts')
+    window.__energyDuel.scene.getScene('GameScene').beginMatch(flow.createInitialMatch('standard', { seed }))
+  }, shot.seed)
+  for (let i = 0; i < 10; i++) await advance(33)
+
+  const state = () =>
+    page.evaluate(() => {
+      const s = window.__energyDuel.scene.getScene('GameScene')
+      return {
+        status: s.match.status,
+        round: s.match.currentRound,
+        you: s.match.playerScore,
+        enemy: s.match.rivalScore,
+        queued: s.round.playerQueue.length,
+        step: s.round.currentExecutionStep,
+        won: s.match.stats.playerCollisionsWon,
+        lost: s.match.stats.rivalCollisionsWon,
+      }
+    })
+  const plan = goal =>
+    page.evaluate(async goal => {
+      const { plan } = await import('/marketing/capture/plan.ts')
+      return plan(window.__energyDuel.scene.getScene('GameScene').round, goal).moves
+    }, goal)
+
+  /** The player: queues the planned moves at a human pace, executes, reads the round summary, goes on. */
+  function player(goals, pace) {
+    let moves = null
+    let wait = pace.think
+    let index = 0
+    let done = false
+    return {
+      get done() {
+        return done
+      },
+      async act(dt) {
+        if (done || (wait -= dt) > 0) return
+        const s = await state()
+        if (s.status === 'queuing') {
+          moves ??= await plan(goals[index])
+          if (s.queued < moves.length) {
+            await page.keyboard.press(KEYS[moves[s.queued]])
+            wait = s.queued === moves.length - 1 ? pace.confirm : pace.key
+          } else await page.keyboard.press('Enter')
+        } else if (s.status === 'round-complete') {
+          if (moves) {
+            moves = null
+            index++
+            wait = pace.summary
+          } else if (index < goals.length) {
+            await page.keyboard.press('Space')
+            wait = pace.think
+          } else done = true
+        }
+      },
+    }
+  }
+
+  if (shot.before.length) {
+    const off = player(shot.before, { think: 100, key: 66, confirm: 100, summary: 100 })
+    for (let i = 0; i < 3000 && !off.done; i++) {
+      await off.act(33)
+      await advance(33)
+    }
+    if (!off.done) throw new Error('the earlier rounds did not finish')
+    await page.keyboard.press('Space') // on to the first filmed round
+    for (let i = 0; i < 30; i++) await advance(33)
+  }
+
+  const live = player(shot.filmed, { think: 400, key: 210, confirm: 500, summary: 1500 })
+  let finished = 0
+  let frames = 0
+  await web.record(
+    page,
+    async dt => {
+      await live.act(dt)
+      await advance(dt)
+      frames++
+    },
+    {
+      dir: opts.out,
+      id: opts.shot,
+      seconds: 20,
+      probe: state,
+      // Hold on the last summary, then cut.
+      stop: () => live.done && ++finished > 6,
+      moments,
+    },
+  )
+  if (!live.done) throw new Error(`the rounds did not finish in ${(frames / web.FPS).toFixed(0)} s`)
+} catch (e) {
+  web.fail(`filming failed: ${e.message.split('\n')[0]}`)
+} finally {
+  await browser?.close()
+  await server.close()
+}
+
+// The game plays its music through an <audio> element, which the film cannot hear: mix the same track in at the
+// game's own default level, then raise the whole mix (both alike) so it is audible on a phone.
+const out = join(opts.out, `${opts.shot}.mp4`)
+const mix = join(opts.out, `${opts.shot}.mix.wav`)
+const tmp = join(opts.out, `${opts.shot}.sfx.mp4`)
+try {
+  renameSync(out, tmp)
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', tmp, '-i', join(GAME, 'public/audio/background.mp3'),
+    '-filter_complex',
+    '[1:a]volume=0.054,aresample=48000[m];[0:a]aresample=48000[s];[s][m]amix=inputs=2:normalize=0:duration=first[a]',
+    '-map', '[a]', '-c:a', 'pcm_f32le', mix])
+  const stats = spawnSync('ffmpeg', ['-i', mix, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr
+  const peak = Number(/max_volume: (-?[\d.]+) dB/.exec(stats)?.[1])
+  if (!Number.isFinite(peak) || peak < -70) throw new Error('the film is silent')
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', tmp, '-i', mix, '-map', '0:v', '-map', '1:a',
+    '-af', `volume=${(-1.5 - peak).toFixed(1)}dB`, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
+    '-movflags', '+faststart', out])
+  rmSync(mix)
+  rmSync(tmp)
+} catch (e) {
+  web.fail(`mixing the music failed: ${e.message.split('\n')[0]}`)
+}
+console.log(out)
+
+/** What a viewer sees happen: moves planned, both robots set off, nodes taken, clashes, round results. */
+function moments(frames) {
+  const list = []
+  const add = (t, event, note) => list.push({ t, event, note })
+  let last = { ...frames[0], queued: 0 }
+  for (const f of frames) {
+    if (f.queued > 0 && last.queued === 0 && f.status === 'queuing') add(f.t, 'plan', `planning round ${f.round}`)
+    if (f.status === 'executing' && last.status === 'queuing') add(f.t, 'execute', 'both robots move at once')
+    if (f.won > last.won) add(f.t, 'clash', 'a clash: the enemy is stunned')
+    if (f.lost > last.lost) add(f.t, 'clash', 'a clash: your robot is stunned')
+    if (f.you > last.you) add(f.t, 'score', `you take a ${f.you - last.you}-point node, ${f.you} to ${f.enemy}`)
+    if (f.enemy > last.enemy) add(f.t, 'score', `the enemy takes a ${f.enemy - last.enemy}-point node, ${f.you} to ${f.enemy}`)
+    if (f.status === 'round-complete' && last.status === 'executing')
+      add(f.t, 'round', `round ${f.round} ends, ${f.you} to ${f.enemy}`)
+    last = f
+  }
+  return list
+}
